@@ -447,15 +447,24 @@ function pools(){const [,,,,vig,ene,fon]=state.a.map(Number);let hp=vig*400,ea=e
 const skillrec=id=>state.skills[id]??{xp:0,seals:0};
 const sealCost=b=>b*(b+1)/2;
 const cap=s=>50*(1+Math.floor((Math.sqrt(8*s+1)-1)/2));
+function prodigyKind(name,fallback=''){
+ const value=norm(name);
+ if(/^prodigio absoluto\b/.test(value))return 'ALL';
+ if(!/^prodigio especifico\b/.test(value))return '';
+ const branch=value.match(/\b(forca|for|destreza|des|inteligencia|int)\b/);
+ return branch?{forca:'FOR',for:'FOR',destreza:'DES',des:'DES',inteligencia:'INT',int:'INT'}[branch[1]]:fallback;
+}
+function prodigyName(kind){return kind==='ALL'?'Prodígio Absoluto':'Prodígio Específico ('+kind+')'}
 function mult(name,type){const t=state.traits.map(x=>norm(x.name));const has=s=>t.some(v=>v.startsWith(s));let m=1;
  if(state.part==='Versatilidade Inata')m*=.8;
  if(state.part==='Gênio das Barreiras'){if(name==='Barreiras')m*=.8;if(type!=='INT')m*=1.2}
  if(state.part==='Prodígio Físico'&&type==='INT')m*=1.2;
- if(has('prodigio absoluto'))m*=.85;
+ const prodigies=state.traits.filter(x=>x.type==='Positiva').map(x=>prodigyKind(x.name,state.focus));
+ if(prodigies.includes('ALL'))m*=.85;
  if(has('dominio parcial de tecnica')&&['Feitiços','Barreiras'].includes(name))m*=.95;
  if(has('deficit cognitivo')&&type==='INT')m*=1.3;
  if(has('lerdeza fisica')&&type!=='INT')m*=1.2;
- if(has('prodigio especifico')&&state.focus===type)m*=.65;
+ if(prodigies.includes(type))m*=.65;
  return m}
 function startLevel(name){const p=state.part;
  if(p==='Restrição Celestial'&&state.variant==='Zero Energia Amaldiçoada'&&DB.skills.some(k=>k[1]===name&&['FOR','DES'].includes(k[2])))return 20;
@@ -504,6 +513,10 @@ function publishedSkills(){
 }
 
 function upgradeSheet(s){
+ for(const trait of s.traits||[]){
+  const kind=prodigyKind(trait.name,s.focus||'FOR');
+  if(trait.type==='Positiva'&&kind)trait.name=prodigyName(kind);
+ }
  delete s.divider;delete s.barFx;if(s.react==='Banner e laterais')s.react='Banner';if(s.react==='Laterais')s.react='Desligado';
  s.arts=s.arts||{};s.partData=s.partData||{};s.tracks=Array.isArray(s.tracks)?s.tracks:[];for(const r of s.rels){if(!r.avatar&&r.photo)r.avatar=r.photo}if(s.part==='Gêmeos'&&['Herança de Sangue','Zero Energia Amaldiçoada'].includes(s.variant)&&s.partData.quest==null)s.partData.quest='Sim';if(s.partDesc===DB.parts[s.part])s.partDesc='';
  const p=s.profile,old=p['Posição/Mérito'];
@@ -705,7 +718,7 @@ function openPostList(){
 }
 function attrForm(){const max=i=>state.part==='Restrição Celestial'&&state.variant==='Zero Energia Amaldiçoada'&&state.partData.master==='Sim'&&[0,1,4].includes(i)?40:state.part==='Prodígio Físico'&&[0,1,4].includes(i)?25:20;
 return hint('Toque em uma sigla ou em uma linha do gráfico na prévia para editar aquele atributo.')+group('Fase da ficha',field('Distribuição','mode',['Criação','Evolução'])+field('Pontos livres adicionais','extra','number',{min:0}))+group('Atributos principais e especiais',attrs.map((n,i)=>field(n,'a.'+i,'number',{min:1,max:max(i)})).join('')+full('<output id="budget"></output>'))+group('Reservas',full(hint('Deixe o valor manual vazio para usar o cálculo automático.'))+field('HP máximo manual ou atual/máximo','hpManual','text')+field('EA máxima manual ou atual/máxima','eaManual','text')+field('HP atual','hpNow','number',{min:0})+field('EA atual','eaNow','number',{min:0})+field('Sanidade atual (0–200)','san','number',{min:0,max:200})+full('<output id="pools"></output>'))+group('Atributos Expandidos',full(hint(state.mode==='Criação'?'Bloqueados durante a criação. Todos começam em zero.':''))+ex.map((n,i)=>field(n,'e.'+i,'number',{min:0,max:30,disabled:state.mode==='Criação'})).join(''))}
-function traitsForm(){return '<output class="notice" id="traitTotals"></output>'+actions(btn('Importar catálogo de cards','traitCatalog'))+field('Árvore de Prodígio Específico','focus',['FOR','DES','INT'])+['Positiva','Negativa'].map(type=>'<section class="ed-polar '+(type==='Positiva'?'positive':'negative')+'"><h3>'+type+'s</h3><label class="field">Buscar '+type.toLowerCase()+'<input id="filter'+type+'"></label><select id="catalog'+type+'" aria-label="'+type+'s disponíveis"></select>'+actions(btn('Adicionar '+type.toLowerCase(),'addTrait',type)+btn('Criar personalizada','customTrait',type))+state.traits.map((trait,i)=>trait.type!==type?'':box('<div class="fields">'+field('Nome','traits.'+i+'.name')+field('Tipo','traits.'+i+'.type',['Positiva','Negativa'])+field('Pontos efetivos','traits.'+i+'.pts','number',{min:0})+field('Descrição','traits.'+i+'.desc','area')+'</div>'+btn('Remover','remove','traits.'+i))).join('')+'</section>').join('')}
+function traitsForm(){return '<output class="notice" id="traitTotals"></output>'+actions(btn('Importar catálogo de cards','traitCatalog'))+['Positiva','Negativa'].map(type=>'<section class="ed-polar '+(type==='Positiva'?'positive':'negative')+'"><h3>'+type+'s</h3><label class="field">Buscar '+type.toLowerCase()+'<input id="filter'+type+'"></label><select id="catalog'+type+'" aria-label="'+type+'s disponíveis"></select>'+actions(btn('Adicionar '+type.toLowerCase(),'addTrait',type)+btn('Criar personalizada','customTrait',type))+state.traits.map((trait,i)=>trait.type!==type?'':box('<div class="fields">'+field('Nome','traits.'+i+'.name')+field('Tipo','traits.'+i+'.type',['Positiva','Negativa'])+field('Pontos efetivos','traits.'+i+'.pts','number',{min:0})+field('Descrição','traits.'+i+'.desc','area')+'</div>'+btn('Remover','remove','traits.'+i))).join('')+'</section>').join('')}
 function partForm(){const s=state;return group('Particularidade',full('<label class="field">Selecionar do catálogo<select id="partChoice"><option value="">Escolha uma Particularidade</option>'+Object.keys(DB.parts).sort().map(n=>opt(n,s.part)).join('')+'</select></label>')+field('Nome na ficha','part')+field('Link de referência','partLink','url')+(variants[s.part]?field('Variante / ramo','variant',['',...variants[s.part].filter(v=>s.variant===v||!(s.part==='Gêmeos'&&['Herança de Sangue','Zero Energia Amaldiçoada'].includes(v)&&s.partData.quest!=='Sim')&&!(s.part==='Restrição Celestial'&&v==='Zero Energia Amaldiçoada'&&s.mode==='Criação'))]):'')+partControls(s)+partReference(s)+field('Descrição personalizada','partDesc','area')+field('Notas, vínculo ou núcleo','partNotes','area'))}
 function techForm(){const s=state;return group('Grupos de técnicas',full(s.tech.map((g,i)=>{let path='tech.'+i;return box('<div class="fields">'+field('Arte do grupo (URL)',path+'.art','url')+field('Nome do grupo',path+'.name')+field('Link',path+'.link','url')+field('Descrição',path+'.desc','area')+'</div>'+g.spells.map((_,j)=>box(field('Feitiço',path+'.spells.'+j+'.name')+field('Efeito',path+'.spells.'+j+'.desc','area')+btn('Remover feitiço','remove',path+'.spells.'+j))).join('')+actions(btn('Adicionar feitiço','spell',i)+btn('Remover grupo','remove',path)))}).join('')+btn('Adicionar grupo','addTech')))}
 let skillIndex=-1;
@@ -713,7 +726,11 @@ const catalogKey='golden-age.ficha2027.catalogo';
 let extrasCatalog=[];
 try {const raw=JSON.parse(localStorage.getItem(catalogKey)||'[]');if(Array.isArray(raw))extrasCatalog=raw.filter(t=>t&&typeof t.name==='string'&&Number.isFinite(t.pts))}catch{}
 function available(){return [...DB.traits,...extrasCatalog]}
-function selectableTraits(){return available().filter(t=>Number(t.pts)>0)}
+function selectableTraits(){
+ const other=available().filter(t=>Number(t.pts)>0&&!prodigyKind(t.name,'FOR'));
+ const choices=['ALL','FOR','DES','INT'].map(kind=>({name:prodigyName(kind),type:'Positiva',pts:kind==='ALL'?33:23,desc:kind==='ALL'?'(Passivo) Reduz em 15% o custo de XP de todas as Aptidões.':'Reduz em 35% o custo de XP das Aptidões de '+kind+'.'}));
+ return [...choices,...other];
+}
 function registerTraits(rows){
  for(const r of rows){if(!r.name||available().some(t=>norm(t.name)===norm(r.name)&&t.type===r.type))continue;extrasCatalog.push({...r})}
  try{localStorage.setItem(catalogKey,JSON.stringify(extrasCatalog))}catch{note('O catálogo excedeu o espaço disponível neste navegador.')}
@@ -812,7 +829,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  if(a==='addTech')s.tech.push({name:'',link:'',desc:'',spells:[]});
  if(a==='spell')s.tech[arg].spells.push({name:'',desc:''});
  if(a==='remove'){const keys=arg.split('.'),i=keys.pop();at(keys.join('.')).splice(+i,1)}
- if(a==='addTrait'){if(!$('#catalog'+arg).value)return;const t=selectableTraits()[$('#catalog'+arg).value];if(!t||t.type!==arg)return;if(s.traits.some(r=>r.name===t.name))return note('Esta característica já está na ficha.');s.traits.push({...t})}
+ if(a==='addTrait'){if(!$('#catalog'+arg).value)return;const t=selectableTraits()[$('#catalog'+arg).value];if(!t||t.type!==arg)return;if(s.traits.some(r=>norm(r.name)===norm(t.name)||(prodigyKind(t.name)&&prodigyKind(r.name,s.focus)===prodigyKind(t.name))))return note('Esta característica já está na ficha.');s.traits.push({...t})}
  if(a==='customTrait')s.traits.push({name:'',type:arg,pts:0,desc:''});
  if(['legacy','restore','traitCatalog'].includes(a)){openDialog(a);return}
  if(a==='backup'){download('ficha2027-backup.json',JSON.stringify(s,null,2),'application/json');return}
