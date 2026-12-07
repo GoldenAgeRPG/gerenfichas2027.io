@@ -428,7 +428,7 @@ function vesselCards(s,add){
  add('Pacto aprovado',d.pacto);
 }
 
-const personal=['Nome','Apelido','Grau','Idade','Espécie','Alinhamento','Clã','Cargo no esquadrão','Posição','Pontos de mérito','Escola','Alcunha','Time','Profissão','Maestria 1','Maestria 2'];
+const personal=['Nome','Apelido','Grau','Idade','Espécie','Alinhamento','Clã','Linhagem','Cargo no esquadrão','Posição','Pontos de mérito','Escola','Alcunha','Time','Profissão','Maestria 1','Maestria 2'];
 const physical=['Cabelo','Olhos','Pele','Altura','Peso','Extras'];
 const psyche=['Gostos','Desgostos','Medos','Traumas','Objetivos','Sonhos'];
 const models={Editorial:['#705583','#faf8fc','#261e30'],Noturno:['#d7abea','#201d29','#f7effb'],Arquivo:['#34635f','#faf8ef','#1c302d']};
@@ -456,19 +456,37 @@ try{
   state=upgradeSheet(Object.assign(make(),saved.s));editingPosts=saved.indices;post=editingPosts[0];tab=post===0?0:post===Number(state.layout)-1?3:1;
  }
 }catch{}
-function persist(){try{if(editingPosts)localStorage.setItem(soloKey,JSON.stringify({s:state,indices:editingPosts}));else localStorage.setItem(key,JSON.stringify(state));$('#saved').textContent='✓ Rascunho salvo'}catch{$('#saved').textContent='Falha ao salvar · exporte um backup'}}
+function persist(){try{if(!editingPosts||editingPosts.includes(0))localStorage.setItem(key+'.familia.'+state.uid,JSON.stringify({uid:state.uid,profile:{Clã:state.profile.Clã||'',Linhagem:clanBlood(state.profile).branch}}));if(editingPosts)localStorage.setItem(soloKey,JSON.stringify({s:state,indices:editingPosts}));else localStorage.setItem(key,JSON.stringify(state));$('#saved').textContent='✓ Rascunho salvo'}catch{$('#saved').textContent='Falha ao salvar · exporte um backup'}}
 const section=(name,body)=>body?'<div class="ga27-section ga-sec-'+norm(name).replace(/[^a-z0-9]+/g,'-')+'"><h3>'+E(name)+'</h3>'+body+'</div>':'';
 const entry=(n,d,l='')=>'<div class="ga-entry"><strong>'+(url(l)?'<a href="'+url(l)+'">'+E(n)+'</a>':E(n))+'</strong>'+(d?'<div class="ga-note">'+line(d)+'</div>':'')+'</div>';
 function grid(p){return '<div class="ga-grid">'+Object.entries(p).filter(([k,v])=>v!==''&&v!=null||url(state.arts[k])).map(([k,v])=>'<div>'+imageTag(state.arts[k],'ga-detail-art','Render de '+k)+'<span class="ga-k">'+E(k)+'</span><span class="ga-v">'+line(v)+'</span></div>').join('')+'</div>'}
 function totals(){let pos=0,neg=0;for(const t of state.traits){if(t.type==='Negativa')neg+=Number(t.pts)||0;else pos+=Number(t.pts)||0}return {pos,neg,bonus:Math.max(0,neg-pos)}}
-function pools(){const [,,,,vig,ene,fon]=state.a.map(Number);let hp=vig*400,ea=ene*400,regen=fon*40;const p=state.part,v=state.variant;
+const bloodRules={
+ Gojo:{ea:[250,125],effect:['+10% na força dos feitiços','+5% na força dos feitiços']},
+ Zenin:{hp:[150,100],effect:['+10% na força de golpes armados','+5% na força de golpes armados']},
+ Kamo:{hp:[200,100],effect:['Recupera 10% do HP máximo ao fim do turno','Recupera 5% do HP máximo ao fim do turno']},
+ Okkotsu:{ea:[300,150],effect:['+20% no valor final de curas de Técnica Reversa','+10% no valor final de curas de Técnica Reversa']},
+ Inumaki:{effect:['Voz substitui 100% dos selos de mão. Dano ao próprio HP por Fala Amaldiçoada reduzido em 20%.','Voz substitui 50% dos selos de mão, arredondando para baixo. Dano ao próprio HP por Fala Amaldiçoada reduzido em 10%.']}
+};
+function familyValue(value){
+ const text=norm(value||'');
+ return /\bprincipal\b/.test(text)?'Principal':/\bsecundari[ao]\b/.test(text)?'Secundária':'';
+}
+function clanBlood(profile){
+ const text=norm(profile.Clã||'').replace(/['’‘ʼ-]/g,'');
+ const clan=Object.keys(bloodRules).find(name=>text.split(/[^a-z]+/).includes(norm(name)));
+ const branch=familyValue(profile.Linhagem)||familyValue(profile.Clã)||familyValue(profile.Posição);
+ const rule=branch&&bloodRules[clan], i=branch==='Principal'?0:1;
+ return {hp:rule?.hp?.[i]||0,ea:rule?.ea?.[i]||0,detail:rule?[clan+' · '+branch,rule.hp?'+'+rule.hp[i]+' HP base por VIG':'',rule.ea?'+'+rule.ea[i]+' EA base por ENE':'',rule.effect[i]].filter(Boolean).join(' · '):'',branch};
+}
+function pools(){const [,,,,vig,ene,fon]=state.a.map(Number);const blood=clanBlood(state.profile);let hp=vig*(400+blood.hp),ea=ene*(400+blood.ea),regen=fon*40;const p=state.part,v=state.variant;
  if(p==='Prodígio Físico')hp*=1.25;
- if(p==='Abismo Energético'){ea=ene*800;regen=fon*100}
- if(p==='Receptáculo de Plasma Estelar'){ea=ene*700;hp*=1.3}
+ if(p==='Abismo Energético'){ea=ene*(800+blood.ea);regen=fon*100}
+ if(p==='Receptáculo de Plasma Estelar'){ea=ene*(700+blood.ea);hp*=1.3}
  if(p==='Mukō'||(p==='Restrição Celestial'&&v==='Zero Energia Amaldiçoada')){ea=regen=0}
  if(p==='Restrição Celestial'&&v.startsWith('Mente')){hp*=.5;ea*=2.5;regen*=3}
  if(p==='Ventre Amaldiçoado'&&v)ea*=1+(.1*(1+Math.max(0,variants[p].indexOf(v))));
- if(p==='Gêmeos'){if(v==='Com Energia')ea=ene*200;if(v==='Herança de Sangue'){ea=ene*800;regen=fon*240}if(['Sem Energia','Zero Energia Amaldiçoada'].includes(v)){ea=regen=0;if(v==='Sem Energia')hp*=state.stage>=100?1.25:state.stage>=30?1.15:1}}
+ if(p==='Gêmeos'){if(v==='Com Energia')ea=ene*(200+blood.ea);if(v==='Herança de Sangue'){ea=ene*(800+blood.ea);regen=fon*240}if(['Sem Energia','Zero Energia Amaldiçoada'].includes(v)){ea=regen=0;if(v==='Sem Energia')hp*=state.stage>=100?1.25:state.stage>=30?1.15:1}}
  if(p==='Linhagem Ryomen'){ea+=300*ene;if(ryomenScore(state)>=80)regen*=1.5}
  if(p==='Potencial Rikugan'&&state.partData?.desperto==='Sim'&&state.stage>=90)regen*=state.stage>=100?1.5:1.3;
  if(p==='Linhagem Ryomen'&&v==='Ramo Sukuna')hp*=1.15;
@@ -560,6 +578,7 @@ function upgradeSheet(s){
   if(pair&&p['Pontos de mérito']==null)p['Pontos de mérito']=pair[2];
   delete p['Posição/Mérito'];
  }
+ if(!p.Linhagem)p.Linhagem=familyValue(p.Clã)||familyValue(p.Posição);
  migrateSanityTraits(s);
  return s;
 }
@@ -573,7 +592,7 @@ function pages(items,key){
 function profilePages(s,key){
  const p=s.profile;
  const identity=grid(Object.fromEntries(['Alcunha','Idade','Espécie','Alinhamento','Escola','Time','Profissão','Maestria 1','Maestria 2'].map(k=>[k,p[k]])));
- const rank='<div class="ga-affiliations">'+['Clã','Cargo no esquadrão','Posição','Pontos de mérito'].filter(k=>k!=='Cargo no esquadrão'||p[k]).map((k,i)=>'<div><small>'+E(k)+'</small><strong>'+E(p[k]||'—')+'</strong></div>').join('')+'</div>';
+ const rank='<div class="ga-affiliations">'+['Clã','Linhagem','Cargo no esquadrão','Posição','Pontos de mérito'].filter(k=>!['Cargo no esquadrão','Linhagem'].includes(k)||p[k]).map((k,i)=>'<div><small>'+E(k)+'</small><strong>'+E(p[k]||'—')+'</strong></div>').join('')+'</div>';
  const beside=(src,body,alt)=>src&&url(src)?'<div class="ga-illustrated"><div>'+body+'</div>'+imageTag(src,'ga-cutout',alt)+'</div>':body;
  const describe=(name,src,desc,keys)=>(url(src)||desc||keys.some(k=>p[k]||url(s.arts[k])))?section(name,beside(src,desc?'<p>'+line(desc)+'</p>':'',name)+grid(Object.fromEntries(keys.map(k=>[k,p[k]])))):'';
  const appearance=describe('Aparência',s.arts.fisico,p.Físico,physical);
@@ -736,7 +755,8 @@ const box=s=>'<div class="box">'+s+'</div>';
 const actions=s=>'<div class="actions">'+s+'</div>';
 const hint=s=>'<p class="hint">'+E(s)+'</p>';
 const full=s=>'<div class="full">'+s+'</div>';
-const profiles=arr=>arr.map(k=>field(k,'profile.'+k)).join('');
+function clanField(){return '<label class="field">Clã<input data-path="profile.Clã" list="clanChoices" value="'+E(state.profile.Clã||'')+'"></label><datalist id="clanChoices">'+Object.keys(bloodRules).map(n=>'<option value="'+n+'"></option>').join('')+'</datalist>'}
+const profiles=arr=>arr.map(k=>k==='Clã'?clanField():k==='Linhagem'?field(k,'profile.Linhagem',['','Principal','Secundária']):field(k,'profile.'+k)).join('');
 let profilePane='Identidade';
 function profileForm(){
  const controls=actions(['Identidade','História','Social'].map(n=>'<button class="'+(profilePane===n?'active':'')+'" data-act="profilePane" data-arg="'+n+'">'+n+'</button>').join(''));
@@ -757,7 +777,7 @@ function openPostList(){
  $('#exportDialog').showModal();
 }
 function attrForm(){const max=i=>state.part==='Restrição Celestial'&&state.variant==='Zero Energia Amaldiçoada'&&state.partData.master==='Sim'&&[0,1,4].includes(i)?40:state.part==='Prodígio Físico'&&[0,1,4].includes(i)?25:20;
-return hint('Toque em uma sigla ou em uma linha do gráfico na prévia para editar aquele atributo.')+group('Fase da ficha',field('Distribuição','mode',['Criação','Evolução'])+field('Pontos livres adicionais','extra','number',{min:0}))+group('Atributos principais e especiais',attrs.map((n,i)=>field(n,'a.'+i,'number',{min:1,max:max(i)})).join('')+full('<output id="budget"></output>'))+group('Reservas',full(hint('Deixe o valor manual vazio para usar o cálculo automático.'))+field('HP máximo manual ou atual/máximo','hpManual','text')+field('EA máxima manual ou atual/máxima','eaManual','text')+field('HP atual','hpNow','number',{min:0})+field('EA atual','eaNow','number',{min:0})+field('Sanidade atual (máx. '+state.sanBasis+')','san','number',{min:0,max:state.sanBasis})+full(hint('SAN máxima = 30 + nível de Vontade. Cada nível adquirido aumenta também a SAN atual em 1.'))+full('<output id="pools"></output>'))+group('Atributos Expandidos',full(hint(state.mode==='Criação'?'Bloqueados durante a criação. Todos começam em zero.':''))+ex.map((n,i)=>field(n,'e.'+i,'number',{min:0,max:30,disabled:state.mode==='Criação'})).join(''))}
+return hint('Toque em uma sigla ou em uma linha do gráfico na prévia para editar aquele atributo.')+group('Fase da ficha',field('Distribuição','mode',['Criação','Evolução'])+field('Pontos livres adicionais','extra','number',{min:0}))+group('Atributos principais e especiais',attrs.map((n,i)=>field(n,'a.'+i,'number',{min:1,max:max(i)})).join('')+full('<output id="budget"></output>'))+group('Reservas',profiles(['Clã','Linhagem'])+full(hint('Deixe o valor manual vazio para usar o cálculo automático.'))+field('HP máximo manual ou atual/máximo','hpManual','text')+field('EA máxima manual ou atual/máxima','eaManual','text')+field('HP atual','hpNow','number',{min:0})+field('EA atual','eaNow','number',{min:0})+field('Sanidade atual','san','number',{min:0,max:state.sanBasis})+full('<output id="sanLimit"></output>')+full('<output id="pools"></output>'))+group('Atributos Expandidos',full(hint(state.mode==='Criação'?'Bloqueados durante a criação. Todos começam em zero.':''))+ex.map((n,i)=>field(n,'e.'+i,'number',{min:0,max:30,disabled:state.mode==='Criação'})).join(''))}
 function traitsForm(){return '<output class="notice" id="traitTotals"></output>'+actions(btn('Importar catálogo de cards','traitCatalog'))+['Positiva','Negativa'].map(type=>'<section class="ed-polar '+(type==='Positiva'?'positive':'negative')+'"><h3>'+type+'s</h3><label class="field">Buscar '+type.toLowerCase()+'<input id="filter'+type+'"></label><select id="catalog'+type+'" aria-label="'+type+'s disponíveis"></select>'+actions(btn('Adicionar '+type.toLowerCase(),'addTrait',type)+btn('Criar personalizada','customTrait',type))+state.traits.map((trait,i)=>trait.type!==type?'':box('<div class="fields">'+field('Nome','traits.'+i+'.name')+field('Tipo','traits.'+i+'.type',['Positiva','Negativa'])+field('Pontos efetivos','traits.'+i+'.pts','number',{min:0})+field('Descrição','traits.'+i+'.desc','area')+'</div>'+btn('Remover','remove','traits.'+i))).join('')+'</section>').join('')}
 function partForm(){const s=state;return group('Particularidade',full('<label class="field">Selecionar do catálogo<select id="partChoice"><option value="">Escolha uma Particularidade</option>'+Object.keys(DB.parts).sort().map(n=>opt(n,s.part)).join('')+'</select></label>')+field('Nome na ficha','part')+field('Link de referência','partLink','url')+(variants[s.part]?field('Variante / ramo','variant',['',...variants[s.part].filter(v=>s.variant===v||!(s.part==='Gêmeos'&&['Herança de Sangue','Zero Energia Amaldiçoada'].includes(v)&&s.partData.quest!=='Sim')&&!(s.part==='Restrição Celestial'&&v==='Zero Energia Amaldiçoada'&&s.mode==='Criação'))]):'')+partControls(s)+partReference(s)+field('Descrição personalizada','partDesc','area')+field('Notas, vínculo ou núcleo','partNotes','area'))}
 function techForm(){const s=state;return group('Grupos de técnicas',full(s.tech.map((g,i)=>{let path='tech.'+i;return box('<div class="fields">'+field('Arte do grupo (URL)',path+'.art','url')+field('Nome do grupo',path+'.name')+field('Link',path+'.link','url')+field('Descrição',path+'.desc','area')+'</div>'+g.spells.map((_,j)=>box(field('Feitiço',path+'.spells.'+j+'.name')+field('Efeito',path+'.spells.'+j+'.desc','area')+btn('Remover feitiço','remove',path+'.spells.'+j))).join('')+actions(btn('Adicionar feitiço','spell',i)+btn('Remover grupo','remove',path)))}).join('')+btn('Adicionar grupo','addTech')))}
@@ -808,9 +828,17 @@ function draw(){syncSanity();tab=Math.min(tab,7);post=Math.min(post,names().leng
  if(suffix){const radio=$('#preview input[id$="'+suffix+'"]');if(radio)radio.checked=true}
 }
 function catalog(){for(const type of ['Positiva','Negativa']){const q=norm($('#filter'+type).value);$('#catalog'+type).innerHTML=selectableTraits().map((t,i)=>t.type===type&&norm(t.name).includes(q)?'<option value="'+i+'">'+E(t.name)+' · '+t.pts+' pts</option>':'').join('')}}
-function update(){syncSanity();const s=state,t=totals(),z=pools();$('#posts').innerHTML=names().map((n,i)=>editingPosts&&!editingPosts.includes(i)?'':'<button class="'+(i===post?'active':'')+'" data-act="post" data-arg="'+i+'">'+(i+1)+'. '+E(n)+'</button>').join('');patchPreview(renderPost(post));const msgs=editingPosts&&!editingPosts.includes(chartPost())?[]:creationWarnings(s);$('#creationNotice').hidden=!msgs.length;$('#creationNotice').textContent=msgs.join(' ');
+function update(){syncSanity();
+ const sanInput=$('[data-path="san"]');
+ if(sanInput){
+  sanInput.max=state.sanBasis;
+  sanInput.setAttribute('aria-describedby','sanLimit');
+  if(sanInput.value!==''||document.activeElement!==sanInput)sanInput.value=state.san;
+  $('#sanLimit').textContent='SAN máxima: '+state.sanBasis+' · 30 de base + '+(state.sanBasis-30)+' de Vontade';
+ }
+ const s=state,t=totals(),z=pools();$('#posts').innerHTML=names().map((n,i)=>editingPosts&&!editingPosts.includes(i)?'':'<button class="'+(i===post?'active':'')+'" data-act="post" data-arg="'+i+'">'+(i+1)+'. '+E(n)+'</button>').join('');patchPreview(renderPost(post));const msgs=editingPosts&&!editingPosts.includes(chartPost())?[]:creationWarnings(s);$('#creationNotice').hidden=!msgs.length;$('#creationNotice').textContent=msgs.join(' ');
  if($('#traitTotals'))$('#traitTotals').textContent='Positivas: '+t.pos+' pts · Negativas: '+t.neg+' pts · '+(t.pos>t.neg?'Faltam '+(t.pos-t.neg)+' pts negativos para a criação.':'Regeneração adicional: +'+t.bonus+'% por turno.');
- if($('#pools'))$('#pools').textContent='HP '+z.hp+' · EA '+z.ea+' · Regeneração '+fmt(z.regen)+' EA/turno';
+ if($('#pools'))$('#pools').textContent='HP '+z.hp+' · EA '+z.ea+' · Regeneração '+fmt(z.regen)+' EA/turno'+(clanBlood(s.profile).detail?' · '+clanBlood(s.profile).detail:'');
  if($('#budget')){const a=s.a,u=a.slice(0,4).reduce((x,v)=>x+Number(v)-1,0),v=a.slice(4).reduce((x,v)=>x+Number(v)-1,0);$('#budget').textContent='Principais: '+u+' / 8 · Especiais: '+v+' / 8 · Expandidos: '+s.e.reduce((x,v)=>x+Number(v),0)+' · Pontos livres adicionais: '+s.extra;
  const extraRules=(s.part==='Prodígio Físico'?5:0)+(s.traits.some(t=>norm(t.name)==='genetica superior')?10:0);
  const spent=Math.max(0,u-8-(s.part==='Receptáculo de Plasma Estelar'?Math.min(4,Math.max(0,a[3]-1)):0))+Math.max(0,v-8);
@@ -1026,15 +1054,18 @@ function packetKeys(layout,i){
 const postLabels=layout=>layout==='2'?['Perfil e evolução','Feitiços']:['Perfil','Atributos e evolução','Feitiços'];
 const sharedKeys=['mode','model','accent','paper','ink','secondary','fx','shape','font','side','banner','texture','react','reactColor','hpColor','eaColor','sanColor','links'];
 function postContext(s){
- return {profile:Object.fromEntries(['Nome','Apelido','Grau'].map(k=>[k,s.profile[k]||''])),...Object.fromEntries(sharedKeys.map(k=>[k,s[k]]))};
+ return {profile:Object.fromEntries(['Nome','Apelido','Grau','Clã','Linhagem'].map(k=>[k,k==='Linhagem'?clanBlood(s.profile).branch:s.profile[k]||''])),...Object.fromEntries(sharedKeys.map(k=>[k,s[k]]))};
 }
 function editPacket(i){return {context:postContext(state),format:1,id:state.uid,layout:state.layout,index:i,data:Object.fromEntries(packetKeys(state.layout,i).map(k=>[k,state[k]]))}}
+function readSavedProfile(uid){
+ try{const cached=JSON.parse(localStorage.getItem(key+'.familia.'+uid));if(cached?.uid===uid)return cached;const sheet=JSON.parse(localStorage.getItem(key));return sheet?.uid===uid?sheet:null;}catch{return null;}
+}
 function importSheet(raw){
  raw=raw.trim();if(raw.startsWith('{'))return backup(raw);
  const doc=new DOMParser().parseFromString(raw,'text/html'),posts=[...doc.querySelectorAll('.ga27')];
  if(!posts.length)return legacy(raw);
  if(!posts.some(p=>p.hasAttribute('data-ga-edit')))return readPrinted(posts);
- const result=make(),used=new Set();let first,evolutionMode;
+ const result=make(),used=new Set();let first,evolutionMode,evolutionContext;
  for(const el of posts){
   if(!el.dataset.gaEdit)throw Error('Cole posts da mesma revisão. Um deles usa um formato anterior.');
   const x=JSON.parse(el.dataset.gaEdit);
@@ -1042,15 +1073,21 @@ function importSheet(raw){
   if(first&&(first.id!==x.id||first.layout!==x.layout))throw Error('Os posts pertencem a fichas ou divisões diferentes.');
   if(used.has(x.index))throw Error('O post '+(x.index+1)+' foi colado duas vezes.');
   first=x;used.add(x.index);
-  if(x.index===(x.layout==='2'?0:1))evolutionMode=x.context?.mode;
+  if(x.index===(x.layout==='2'?0:1)){evolutionMode=x.context?.mode;evolutionContext=x.context;}
   for(const k of packetKeys(x.layout,x.index))if(Object.hasOwnProperty.call(x.data,k))result[k]=x.data[k];
  }
  const partial=used.size<Number(first.layout);
  if(partial&&!used.has(0)){
   const printed=readPrinted(posts,first.layout).s;
-  const context=first.context||postContext(printed);
+  const context=evolutionContext||first.context||postContext(printed);
   for(const k of sharedKeys)if(Object.prototype.hasOwnProperty.call(context,k))result[k]=context[k];
-  for(const k of ['Nome','Apelido','Grau'])result.profile[k]=context.profile?.[k]||'';
+  for(const k of ['Nome','Apelido','Grau','Clã','Linhagem'])result.profile[k]=context.profile?.[k]||'';
+  if(!Object.prototype.hasOwnProperty.call(context.profile||{},'Clã')){
+   for(const saved of [state,readSavedProfile(first.id)]){
+    if(saved?.uid!==first.id||!saved.profile?.Clã)continue;
+    result.profile.Clã=saved.profile.Clã;result.profile.Linhagem=clanBlood(saved.profile).branch;break;
+   }
+  }
  }
  if(['Criação','Evolução'].includes(evolutionMode))result.mode=evolutionMode;
  result.uid=first.id;result.layout=first.layout;
